@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Consommation électrique France — éCO2mix</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f8fb;
+    --panel: #ffffff;
+    --ink: #16305c;
+    --ink-soft: #5a6b8c;
+    --line: #dbe3ee;
+    --realise: #2458e6;
+    --prev-j: #e08a00;
+    --prev-j1: #9aa8c0;
+    --alert: #c23a3a;
+    --ok: #1e8a5a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Inter', system-ui, sans-serif;
+    min-height: 100vh;
+    padding: 24px;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+
+  header { margin-bottom: 20px; }
+  .eyebrow {
+    font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--ink-soft); font-weight: 600; margin-bottom: 6px;
+  }
+  h1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(24px, 4vw, 34px);
+    font-weight: 700; line-height: 1.15;
+  }
+  .subtitle { color: var(--ink-soft); font-size: 14px; margin-top: 6px; }
+
+  .stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px; margin: 20px 0;
+  }
+  .stat {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 16px 18px;
+  }
+  .stat .label { font-size: 12px; color: var(--ink-soft); font-weight: 500; margin-bottom: 6px; }
+  .stat .value {
+    font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat .unit { font-size: 14px; font-weight: 500; color: var(--ink-soft); }
+  .stat .detail { font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
+  .ecart-pos { color: var(--alert); }
+  .ecart-neg { color: var(--ok); }
+
+  .chart-panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 20px;
+  }
+  .chart-head {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 10px; margin-bottom: 14px;
+  }
+  .chart-title { font-family: 'Space Grotesk', sans-serif; font-size: 16px; font-weight: 700; }
+  .chart-box { position: relative; height: 420px; }
+  @media (max-width: 640px) { .chart-box { height: 320px; } body { padding: 14px; } }
+
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .date-label { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+  input[type="date"] {
+    font-family: 'Inter', sans-serif; font-size: 13px; font-weight: 500;
+    color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px;
+  }
+  input[type="date"]:focus-visible { outline: 2px solid var(--realise); outline-offset: 2px; }
+
+  button.refresh {
+    font-family: 'Inter', sans-serif; font-size: 13px; font-weight: 600;
+    color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 14px; cursor: pointer;
+  }
+  button.refresh:hover { border-color: var(--ink-soft); }
+  button.refresh:focus-visible { outline: 2px solid var(--realise); outline-offset: 2px; }
+
+  .status { font-size: 13px; color: var(--ink-soft); margin-top: 14px; }
+  .status.error { color: var(--alert); font-weight: 500; }
+  footer { margin-top: 18px; font-size: 12px; color: var(--ink-soft); }
+  footer a { color: var(--ink-soft); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">Réseau de transport d'électricité · données éCO2mix</div>
+    <h1>Consommation électrique nationale du jour</h1>
+    <div class="subtitle" id="date-jour">—</div>
+  </header>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="label">Consommation actuelle</div>
+      <div class="value" id="conso-actuelle">—<span class="unit"> MW</span></div>
+      <div class="detail" id="heure-mesure">en attente de données</div>
+    </div>
+    <div class="stat">
+      <div class="label">Prévision à cet instant (J)</div>
+      <div class="value" id="prev-actuelle">—<span class="unit"> MW</span></div>
+      <div class="detail">prévision établie le jour même</div>
+    </div>
+    <div class="stat">
+      <div class="label">Écart réalisé − prévu</div>
+      <div class="value" id="ecart">—<span class="unit"> MW</span></div>
+      <div class="detail" id="ecart-pct">—</div>
+    </div>
+    <div class="stat">
+      <div class="label">Pointe du jour (réalisé)</div>
+      <div class="value" id="pointe">—<span class="unit"> MW</span></div>
+      <div class="detail" id="pointe-heure">—</div>
+    </div>
+  </div>
+
+  <div class="chart-panel">
+    <div class="chart-head">
+      <div class="chart-title">Réalisé vs prévisionnel — pas de 15 minutes</div>
+      <div class="controls">
+        <label class="date-label" for="date-select">Journée</label>
+        <input type="date" id="date-select">
+        <button class="refresh" id="btn-refresh">Actualiser</button>
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="chart"></canvas></div>
+    <div class="status" id="status">Chargement des données…</div>
+  </div>
+
+  <footer>
+    Source : jeu de données <em>eco2mix-national-tr</em>, Open Data Réseaux Énergies (RTE).
+    Données temps réel consolidées toutes les 15 minutes.
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  const API_ROOT = "https://odre.opendatasoft.com/api/explore/v2.1/catalog/datasets/";
+  const DATASET_TR = "eco2mix-national-tr";        // temps réel (données récentes)
+  const DATASET_CONS = "eco2mix-national-cons-def"; // consolidées/définitives (historique)
+  let chart = null;
+
+  // Date du jour au format YYYY-MM-DD en heure de Paris
+  function dateDuJour() {
+    const fmt = new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" });
+    return fmt.format(new Date()); // fr-CA donne YYYY-MM-DD
+  }
+
+  function heureLocale(iso) {
+    return new Intl.DateTimeFormat("fr-FR", {
+      timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit"
+    }).format(new Date(iso));
+  }
+
+  function fmtMW(v) {
+    return v == null ? "—" : Math.round(v).toLocaleString("fr-FR");
+  }
+
+  async function appelApi(dataset, params) {
+    const resp = await fetch(API_ROOT + dataset + "/records?" + params.toString());
+    if (!resp.ok) {
+      let detail = "";
+      try {
+        const err = await resp.json();
+        detail = err.message || err.error || "";
+      } catch (e) { /* corps non JSON */ }
+      throw new Error("Réponse API " + resp.status + (detail ? " — " + detail : ""));
+    }
+    return resp.json();
+  }
+
+  async function interrogerJeu(dataset, jour) {
+    const commun = {
+      select: "date_heure,consommation,prevision_j,prevision_j1",
+      order_by: "date_heure",
+      limit: "100" // 96 quarts d'heure par jour
+    };
+    // "date" est un mot réservé en ODSQL : le nom du champ doit être
+    // échappé avec des accents graves dans la clause where.
+    try {
+      const params = new URLSearchParams({
+        ...commun,
+        where: "`date` = date'" + jour + "'"
+      });
+      return await appelApi(dataset, params);
+    } catch (e1) {
+      // Plan B : le paramètre refine filtre sur une facette sans passer par ODSQL
+      const params = new URLSearchParams(commun);
+      params.append("refine", 'date:"' + jour + '"');
+      return await appelApi(dataset, params);
+    }
+  }
+
+  async function chargerDonnees(jour) {
+    // 1. Jeu "temps réel" (ne contient que les données récentes)
+    let json = await interrogerJeu(DATASET_TR, jour);
+    let source = "temps réel";
+    // 2. Si vide (date trop ancienne), bascule sur les données consolidées
+    if (!json.results || json.results.length === 0) {
+      json = await interrogerJeu(DATASET_CONS, jour);
+      source = "consolidées";
+    }
+    return { jour, source, records: json.results || [] };
+  }
+
+  function majStats(records) {
+    // Dernier point avec une consommation réalisée renseignée
+    const realises = records.filter(r => r.consommation != null);
+    const dernier = realises[realises.length - 1];
+
+    if (dernier) {
+      document.getElementById("conso-actuelle").innerHTML =
+        fmtMW(dernier.consommation) + '<span class="unit"> MW</span>';
+      document.getElementById("heure-mesure").textContent =
+        "mesuré à " + heureLocale(dernier.date_heure);
+
+      const prev = dernier.prevision_j != null ? dernier.prevision_j : dernier.prevision_j1;
+      document.getElementById("prev-actuelle").innerHTML =
+        fmtMW(prev) + '<span class="unit"> MW</span>';
+
+      if (prev != null) {
+        const ecart = dernier.consommation - prev;
+        const el = document.getElementById("ecart");
+        el.innerHTML = (ecart > 0 ? "+" : "") + fmtMW(ecart) + '<span class="unit"> MW</span>';
+        el.classList.toggle("ecart-pos", ecart > 0);
+        el.classList.toggle("ecart-neg", ecart <= 0);
+        document.getElementById("ecart-pct").textContent =
+          (ecart > 0 ? "+" : "") + (100 * ecart / prev).toFixed(1) + " % par rapport à la prévision";
+      }
+
+      const pointe = realises.reduce((a, b) => (b.consommation > a.consommation ? b : a));
+      document.getElementById("pointe").innerHTML =
+        fmtMW(pointe.consommation) + '<span class="unit"> MW</span>';
+      document.getElementById("pointe-heure").textContent = "à " + heureLocale(pointe.date_heure);
+    }
+  }
+
+  function majGraphique(records) {
+    const labels = records.map(r => heureLocale(r.date_heure));
+    const conso = records.map(r => r.consommation);
+    const prevJ = records.map(r => r.prevision_j);
+    const prevJ1 = records.map(r => r.prevision_j1);
+
+    const css = getComputedStyle(document.documentElement);
+    const cRealise = css.getPropertyValue("--realise").trim();
+    const cPrevJ = css.getPropertyValue("--prev-j").trim();
+    const cPrevJ1 = css.getPropertyValue("--prev-j1").trim();
+    const cInk = css.getPropertyValue("--ink-soft").trim();
+    const cLine = css.getPropertyValue("--line").trim();
+
+    const data = {
+      labels,
+      datasets: [
+        {
+          label: "Consommation réalisée",
+          data: conso,
+          borderColor: cRealise,
+          backgroundColor: cRealise + "22",
+          borderWidth: 2.5,
+          pointRadius: 0,
+          fill: true,
+          tension: 0.3,
+          spanGaps: true // les données consolidées sont au pas demi-heure
+        },
+        {
+          label: "Prévision J (jour même)",
+          data: prevJ,
+          borderColor: cPrevJ,
+          borderWidth: 2,
+          borderDash: [7, 4],
+          pointRadius: 0,
+          fill: false,
+          tension: 0.3
+        },
+        {
+          label: "Prévision J-1 (veille)",
+          data: prevJ1,
+          borderColor: cPrevJ1,
+          borderWidth: 1.5,
+          borderDash: [2, 3],
+          pointRadius: 0,
+          fill: false,
+          tension: 0.3
+        }
+      ]
+    };
+
+    const options = {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? false : { duration: 500 },
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: {
+          labels: { color: cInk, font: { family: "Inter", size: 12 }, usePointStyle: true, pointStyle: "line" }
+        },
+        tooltip: {
+          callbacks: {
+            label: ctx => " " + ctx.dataset.label + " : " +
+              (ctx.parsed.y == null ? "—" : Math.round(ctx.parsed.y).toLocaleString("fr-FR") + " MW")
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: cInk, maxTicksLimit: 13, font: { family: "Inter", size: 11 } },
+          grid: { color: cLine }
+        },
+        y: {
+          ticks: {
+            color: cInk, font: { family: "Inter", size: 11 },
+            callback: v => v.toLocaleString("fr-FR")
+          },
+          grid: { color: cLine },
+          title: { display: true, text: "MW", color: cInk }
+        }
+      }
+    };
+
+    if (chart) {
+      chart.data = data;
+      chart.update();
+    } else {
+      chart = new Chart(document.getElementById("chart"), { type: "line", data, options });
+    }
+  }
+
+  const dateInput = document.getElementById("date-select");
+
+  async function actualiser() {
+    const status = document.getElementById("status");
+    status.classList.remove("error");
+    status.textContent = "Chargement des données…";
+    try {
+      const jourChoisi = dateInput.value || dateDuJour();
+      const { jour, source, records } = await chargerDonnees(jourChoisi);
+      document.getElementById("date-jour").textContent =
+        new Intl.DateTimeFormat("fr-FR", {
+          timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric"
+        }).format(new Date(jour + "T12:00:00"));
+
+      if (records.length === 0) {
+        status.classList.add("error");
+        status.textContent = "Aucune donnée disponible pour le " + jour +
+          ". Les données consolidées sont publiées avec quelques semaines de délai : " +
+          "il peut exister un creux entre la fin du temps réel et leur mise en ligne.";
+        return;
+      }
+      majStats(records);
+      majGraphique(records);
+      status.textContent = "Dernière actualisation : " +
+        new Intl.DateTimeFormat("fr-FR", {
+          timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", second: "2-digit"
+        }).format(new Date()) + " · " + records.length + " points de mesure · données " + source + ".";
+    } catch (err) {
+      status.classList.add("error");
+      status.textContent = "Impossible de charger les données : " + err.message +
+        ". Vérifiez votre connexion puis cliquez sur Actualiser.";
+    }
+  }
+
+  // Initialisation du datepicker : jour courant par défaut, pas de date future
+  dateInput.value = dateDuJour();
+  dateInput.max = dateDuJour();
+  dateInput.min = "2012-01-01"; // début de l'historique éCO2mix
+  dateInput.addEventListener("change", actualiser);
+
+  document.getElementById("btn-refresh").addEventListener("click", actualiser);
+  actualiser();
+  // Rafraîchissement automatique toutes les 15 minutes, uniquement si on regarde le jour courant
+  setInterval(() => {
+    if (dateInput.value === dateDuJour()) actualiser();
+  }, 15 * 60 * 1000);
+})();
+</script>
+</body>
+</html>
